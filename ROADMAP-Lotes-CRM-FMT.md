@@ -8,6 +8,27 @@ que vem a seguir e o que está travado esperando material.
 
 ## ▶ Retomada (26/11/2026)
 
+**01/12/2026 — 2.47.0 publicada:** o comercial aprovou a planilha CNAE sem
+correções (`gerar-regras.mjs --simular`: 0 corrigidas, 0 mudanças); 37
+suítes passando (1578 conferências); migração 032 aplicada no remoto.
+As pendências 2 a 9 ficam para depois da versão no ar.
+
+**ONDE PARAMOS (26/11/2026, fim do dia):** no ar segue a **2.46.0**. A
+**2.47.0 (Fale com a Formatar)** está PRONTA NO LOCAL e **sem commit** (tudo
+no working tree da `main`; migração 032 só no banco local `.wrangler/local-2361`).
+37 suítes passando (1578 conferências, `HUB_STUB_PORTA=8788 npm run prova`
+se a 8787 estiver ocupada). Revisão da tabela CNAE aprovada; a planilha é a
+fonte única das regras. **Para publicar a 2.47.0 falta só a revisão do
+comercial** em `dev/cnae/Tabela-CNAE-Formatar.xlsx` (começar pela aba
+"Prioridade (leads)") → `node dev/cnae/gerar-regras.mjs <planilha>` →
+`npm run versao 2.47.0` → novidades.json → commit → migração 032 no remoto
+(pelo --command) → push (com confirmação). **Próximo trabalho no local:
+2.48.0** (painel do CX na ficha com selo de confiança, filtros
+Quente/Morno/Frio/Revisar classificação, menu "Funil de Vendas",
+Contatado/Agendado no relógio, sugestão pelo CNAE secundário para holding e
+aluguel próprio, remover /publico/questionario). Nada vai para produção sem
+a revisão do comercial.
+
 **26/11/2026 — 2.45.0, página BIO:** página pública `/bio` (link da bio →
 WhatsApp corporativo) e item BIO no menu; imagens trocadas pelo lápis da
 prévia, guardadas no D1 (migração 030 `bio_vagas`); vídeos do feed do
@@ -33,6 +54,59 @@ feita** na efetividade do Lote PC; o local da reunião vem do campo
 do hub para a leitura de tarefas. Como a BIO tomou a 2.45.0 e o
 questionário a 2.46.0, o Lote PC passa a **2.47.0** (conferência das
 tarefas) e **2.48.0** (documento, migração **032**).
+
+**26/11/2026 — Lote FF, Fale com a Formatar (2.47.0 PRONTA NO LOCAL, NÃO
+PUBLICADA):** a especificação `docs/Especificacao-Fale-com-a-Formatar-v1.0.md`
+substitui o questionário da 2.46.0. Plano aprovado pelo Jair com 12
+respostas: página própria `/fale` (a BIO aponta para ela); anexa SÓ pela
+chave (CNPJ, CPF ou domínio do site) — telefone igual vira aviso "possível
+duplicado"; Novo = Novo Lead, Qualificado = Qualificação, Descartado =
+Perdido; Contatado/Agendado vão para o relógio (não viram etapa); menu
+"Leads" vira "Funil de Vendas" (2.48.0); canal "Fale com a Formatar"; aviso
+de privacidade provisório (o Jair revisa; troca quando o jurídico mandar);
+cargo pela chave até o CSV com NID; 62 categorias do protótipo com as
+padronizações; IA da 2.49.0 pelo hub de consumo se estiver no ar, senão a
+das Configurações; desafio do botão da BIO = pista na Etapa 2; este lote
+passa À FRENTE do Lote PC. Produção em 26/11: 0 respostas e 0 leads da BIO
+(nada a migrar); 17 leads ativos sem documento (também não salvavam a
+ficha — corrigido).
+- **2.47.0 (migração 032):** `/fale` + `/publico/fale` (GET listas, POST
+  envio, PATCH corrigir número) + `/publico/cnpj` (consulta pelo servidor,
+  mesmo cache do Dossiê, 20/h por aparelho); tabela CNAE em
+  `_lib/classificacao-cnae.js`; nota interna; sócios em `lead_socios`;
+  PTAX; CNPJ alfanumérico no sistema todo; a ficha salva lead sem
+  documento quando ele já estava sem. Achado: BrasilAPI e OpenCNPJ recusam
+  chamada sem User-Agent (429/403) — `_lib/cnpj.js` agora manda um
+  genérico (pode ser a causa das falhas antigas do Dossiê).
+- **Revisão completa da tabela CNAE (26/11/2026, diretrizes do Jair):** motor
+  com confiança por regra (alta/média/baixa); confirmação automática só com
+  os 3 campos E confiança alta; agro = Indústria; serviços da seção C
+  (manutenção 33, apoio 09) = Serviços; natureza jurídica refinada
+  (cartório, condomínio, partido NÃO são ONG). 495 CNAEs alterados;
+  confirmados automaticamente 337 → 224; com categoria 401 → 552. Relatório
+  em `dev/cnae/Revisao-CNAE-2026-11-26.md`; original guardada em
+  `dev/cnae/Tabela-CNAE-Formatar-original-2026-11-26.xlsx`.
+- **Revisão aprovada pelo Jair (26/11/2026):** partido, conselho de
+  fiscalização e organismo internacional sem enquadramento; agro = Indústria
+  com confiança média. **A planilha é a fonte única:** `node dev/cnae/gerar-regras.mjs
+  <planilha>` gera `_lib/classificacao-cnae.js` (só dados; motor em
+  `_lib/classificar-empresa.js`); a prova `cnae-planilha.mjs` falha se
+  alguém editar à mão. Leads atuais (só leitura): 81 com CNPJ, 65 CNAEs,
+  34 confirmados / 47 sugeridos / 36 sem enquadramento completo — aba
+  "Prioridade (leads)". Corrigida a leitura da OpenCNPJ (`cnae_principal`,
+  `QSA`): sem ela, metade das consultas vinha sem CNAE e sem sócios.
+  Recomendações aprovadas: CNAE secundário para holding/aluguel próprio;
+  selo de confiança na Etapa 2 (2.48.0); recalibrar após ~30 contatos.
+- **Antes de publicar:** o comercial revisar `dev/cnae/Tabela-CNAE-Formatar.xlsx`
+  (gerada por `node dev/cnae/planilha.mjs`). O aviso de privacidade
+  provisório em `public/fale.html` foi **aprovado pelo Jair em 26/11/2026**
+  (troca quando o jurídico mandar o texto final).
+- **2.48.0 (sem migração):** painel do CX na ficha (Porte e momento,
+  Sócios, Dados do CNPJ, Etapa 2, nota, LGPD/origem), selo da nota e
+  filtros Quente/Morno/Frio/Revisar classificação, menu "Funil de
+  Vendas", Contatado/Agendado no relógio; remover `/publico/questionario`.
+- **2.49.0 (sem migração):** exterior e CPF — nome pelo site e IA.
+- **Lote PC** passa a **2.50.0/2.51.0**, migração **033**.
 
 **Ambiente local:** `npm run dev:hub` e `npx wrangler pages dev --port 3000
 --persist-to=.wrangler/local-2361 --ai AI` (o banco padrão em
@@ -65,14 +139,16 @@ passa à frente do N.
 | # | O quê | Para começar |
 |---|---|---|
 | 0 | Link "Avalie a Formatar no Google" na BIO | o Jair mandar o link "Pedir avaliações" (`https://g.page/r/.../review`); preencher em `public/bio.html` |
-| 1 | **Lote PC — Prestação de Contas** (2.47.0 conferência das tarefas; 2.48.0 o documento) | **a permissão de leitura de tarefas na chave do CRM** (algo como `hub:tasks:read`); as 2 dúvidas foram respondidas em 26/11 |
+| ½ | **Lote FF — Fale com a Formatar** (2.47.0 pronta no local; 2.48.0 painel do CX; 2.49.0 exterior/CPF com IA) | revisão da tabela CNAE pelo comercial (aviso de privacidade já aprovado); depois migração 032 no remoto e publicar |
+| 1 | **Lote PC — Prestação de Contas** (2.50.0 conferência das tarefas; 2.51.0 o documento, migração 033) | **a permissão de leitura de tarefas na chave do CRM** (algo como `hub:tasks:read`); as 2 dúvidas foram respondidas em 26/11 |
 | 2 | **Lote N — Check-in, NPS/CSAT e Voz do Cliente** | **desenhar com o Jair antes do código** — o que medir, quando perguntar, como o cliente responde, onde aparece |
 | — | ~~Conferir os núcleos da Zanna Sound contra as carteiras do ERP~~ | **feito em 06/10/2026**: batem |
 | — | ~~Primeiro contrato real lido pelo jurídico~~ | **fechado em 26/11/2026**: template aprovado |
 | — | ~~Endereço do Dossiê de Experiência~~ | **feito na 2.45.0**: contratada padrão |
 | 5 | Teste C da gravação (retomar depois de F5) | quando der — 2 minutos do Jair |
 
-Migração livre: **032**.
+Migração livre: **033** (a 032 é do Fale com a Formatar, já aplicada no
+banco local `.wrangler/local-2361`; no remoto, só na publicação).
 
 ### Lote PC — Prestação de Contas (desenhado em 06/10/2026)
 

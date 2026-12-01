@@ -48,7 +48,11 @@ const Dossie = (() => {
      Utilidades
      ---------------------------------------------------------- */
 
-  const soDigitos = (v) => String(v || '').replace(/\D/g, '');
+  // 2.47.0: mantém as letras do CNPJ alfanumérico (mesma regra de _lib/documento.js).
+  const soDigitos = (v) => {
+    const a = String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    return /[A-Z]/.test(a) && /^[0-9A-Z]{12}\d{2}$/.test(a) ? a : String(v || '').replace(/\D/g, '');
+  };
 
   function el(id) { return document.getElementById(id); }
 

@@ -19,7 +19,8 @@
  */
 
 import { listarClientesDoHub } from './hub.js';
-import { documentoValido, soDigitos } from './documento.js';
+// 2.47.0: limparDocumento mantém as letras do CNPJ alfanumérico.
+import { documentoValido, limparDocumento as soDigitos } from './documento.js';
 
 export const CANAL_ERP = 'ERP (prospect)';
 

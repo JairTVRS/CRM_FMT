@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fale com a Formatar</title>
+  <meta name="description" content="Responda rapidinho e um especialista da Formatar entra em contato com você.">
+  <meta name="theme-color" content="#ffffff">
+  <meta property="og:title" content="Fale com a Formatar">
+  <meta property="og:description" content="Responda rapidinho e um especialista entra em contato com você.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://crm-fmt.pages.dev/logo-preta.png">
+  <link rel="icon" type="image/png" href="/Icone-Aba.png">
+  <link rel="apple-touch-icon" href="/Icone-Aba.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@300;500;600;700;800;900&display=swap" rel="stylesheet">
+
+  <!--
+    FALE COM A FORMATAR (2.47.0) — pública, sem login.
+    Especificação: docs/Especificacao-Fale-com-a-Formatar-v1.0.md.
+    Visual: docs/Prototipo-Cadastro-Cliente-v0.4.html.
+
+    Tela única de primeiro contato. Substitui o questionário da BIO: os
+    botões "Vamos conversar" e "Falar com um especialista" da /bio trazem
+    para cá (?origem=bio&desafio=...). Quem envia vira lead no Funil.
+
+    DE ONDE VEM CADA COISA
+      - As opções (pessoas, faturamento, momento, decisão, cargos, países):
+        GET /publico/fale. Vivem só em functions/api/_lib/fale-formatar.js.
+      - A consulta do CNPJ: GET /publico/cnpj (pelo servidor, com cache).
+      - O envio: POST /publico/fale. "Corrigir número": PATCH /publico/fale.
+    Texto do cliente entra sempre por textContent: nada de innerHTML com dado.
+
+    PRÉVIA: aberta pela BIO dentro do CRM (?previa=1 numa janela do próprio
+    CRM), o envio fica desligado.
+  -->
+  <style>
+    :root {
+      --branco: #FFFFFF; --preto: #000000; --cinza: #696969; --laranja: #F2421A;
+      --laranja-10: #FEECE8; --cinza-05: #F6F6F6; --cinza-10: #EDEDED; --cinza-20: #DADADA;
+      --ok: #1E9E5A; --ruim: #D32F2F;
+      --f: "Urbane Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --r: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { font-family: var(--f); font-weight: 500; color: var(--preto); background: var(--cinza-05); line-height: 1.45; }
+    button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+    a { color: inherit; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--laranja); outline-offset: 2px; }
+
+    header.app { background: var(--branco); border-bottom: 1px solid var(--cinza-10); padding: 14px 16px; }
+    header.app .dentro { max-width: 700px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    header.app .nome { font-weight: 700; font-size: 15px; }
+    header.app .nome small { display: block; font-weight: 300; color: var(--cinza); font-size: 12px; }
+    header.app img { height: 34px; width: auto; }
+
+    .wrap { max-width: 700px; margin: 0 auto; padding: 20px 16px 48px; }
+    .bar { height: 4px; background: var(--cinza-10); border-radius: 99px; overflow: hidden; position: sticky; top: 0; z-index: 5; }
+    .bar i { display: block; height: 100%; width: 0; background: var(--laranja); transition: width .3s; }
+    .card { background: var(--branco); border-radius: var(--r); padding: 28px 26px; border: 1px solid var(--cinza-10); margin-top: 14px; }
+    .card h1 { font-weight: 800; font-size: 26px; line-height: 1.15; }
+    .card .apoio { color: var(--cinza); font-weight: 300; font-size: 15px; margin: 6px 0 24px; }
+
+    .q { margin-bottom: 24px; min-width: 0; }
+    .q .t { display: block; font-weight: 700; font-size: 15px; margin-bottom: 10px; }
+    .q .h { display: block; color: var(--cinza); font-weight: 300; font-size: 13px; margin: -6px 0 10px; }
+    .opc { color: var(--cinza); font-weight: 300; font-size: 12px; }
+    .q.err .t { color: var(--ruim); }
+    .q .em { display: none; color: var(--ruim); font-size: 12px; margin-top: 6px; font-weight: 600; }
+    .q.err .em { display: block; }
+    .sep { border: 0; border-top: 1px solid var(--cinza-10); margin: 6px 0 24px; }
+
+    .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .chip { border: 1.5px solid var(--cinza-20); background: var(--branco); border-radius: 12px; padding: 11px 14px; font-size: 14px; cursor: pointer; font-weight: 500; text-align: left; transition: border-color .15s, background .15s; }
+    .chip:hover { border-color: var(--preto); }
+    .chip[aria-pressed="true"] { background: var(--preto); border-color: var(--preto); color: var(--branco); }
+    .chips.multi .chip::before { content: ""; display: inline-block; width: 14px; height: 14px; border: 1.5px solid currentColor; border-radius: 4px; margin-right: 8px; vertical-align: -2px; }
+    .chips.multi .chip[aria-pressed="true"]::before { content: "✓"; font-size: 11px; line-height: 12px; text-align: center; font-weight: 900; }
+
+    .inp { width: 100%; border: 1.5px solid var(--cinza-20); border-radius: 10px; padding: 12px 14px; font-size: 16px; background: var(--branco); outline: none; transition: border-color .15s; }
+    .inp:focus { border-color: var(--laranja); }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 14px; margin-bottom: 24px; }
+    .grid2 .q { margin-bottom: 0; }
+
+    .doc-st { font-size: 12px; margin-top: 6px; font-weight: 600; min-height: 16px; }
+    .doc-st.ok { color: var(--ok); } .doc-st.bad { color: var(--ruim); }
+    .lnk { background: none; border: 0; color: var(--laranja); font-weight: 600; font-size: 13px; cursor: pointer; text-decoration: underline; padding: 0; }
+    .note { font-size: 12px; color: var(--cinza); font-weight: 300; margin-top: 6px; }
+
+    .box { border: 1.5px solid var(--cinza-10); border-radius: 12px; padding: 16px; margin-top: 12px; background: var(--branco); }
+    .box .bt { font-size: 12px; font-weight: 600; color: var(--cinza); margin-bottom: 6px; }
+    .box label { display: block; font-weight: 700; font-size: 14px; margin: 8px 0 6px; }
+    .razao { font-weight: 800; font-size: 17px; overflow-wrap: anywhere; }
+    .loading { display: flex; align-items: center; gap: 10px; color: var(--cinza); font-size: 14px; margin-top: 12px; }
+    .spin { width: 18px; height: 18px; border: 2.5px solid var(--cinza-20); border-top-color: var(--laranja); border-radius: 50%; animation: sp .7s linear infinite; }
+    @keyframes sp { to { transform: rotate(360deg); } }
+
+    .soc { display: grid; grid-template-columns: 24px 1fr 180px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--cinza-10); }
+    .soc:last-of-type { border-bottom: 0; }
+    .soc input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--laranja); }
+    .soc .nm { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+    .soc .nm small { display: block; font-weight: 300; color: var(--cinza); font-size: 11px; }
+    .soc.off .nm { color: var(--cinza); text-decoration: line-through; }
+    .soc.off .tel { opacity: .4; }
+    .soc .inp { padding: 9px 12px; font-size: 15px; }
+    .soc .rm { background: none; border: 0; color: var(--cinza); cursor: pointer; font-size: 20px; font-weight: 800; line-height: 1; }
+    .soc .voce { font-size: 10px; font-weight: 800; background: var(--preto); color: var(--branco); border-radius: 6px; padding: 2px 6px; margin-left: 6px; vertical-align: 1px; }
+    .soc .trava { font-size: 14px; color: var(--cinza); text-align: center; }
+    .soc .telro { font-size: 14px; color: var(--cinza); padding: 9px 0; }
+    .add { margin-top: 10px; }
+
+    .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+    .check input { width: 18px; height: 18px; accent-color: var(--laranja); margin-top: 2px; flex: none; }
+    .isca { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+    .btn { border: 0; border-radius: 12px; padding: 15px 24px; font-weight: 700; font-size: 16px; cursor: pointer; transition: transform .1s; display: inline-block; text-align: center; }
+    .btn:active { transform: scale(.98); }
+    .btn[disabled] { opacity: .6; cursor: wait; }
+    .btn-pri { background: var(--laranja); color: var(--branco); }
+    .btn-sec { background: var(--preto); color: var(--branco); }
+    .btn-full { width: 100%; }
+    .btn-sm { padding: 10px 16px; font-size: 14px; border-radius: 10px; }
+    .aviso { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: #fdeaea; color: var(--ruim); font-size: 14px; font-weight: 600; }
+    .aviso[hidden] { display: none; }
+
+    .conf { background: var(--branco); border-radius: var(--r); border: 1px solid var(--cinza-10); overflow: hidden; text-align: center; margin-top: 14px; }
+    .conf-top { background: var(--preto); color: var(--branco); padding: 40px 26px 34px; }
+    .conf-top .ic { width: 64px; height: 64px; border-radius: 50%; background: var(--laranja); display: flex; align-items: center; justify-content: center; margin: 0 auto 18px; font-size: 30px; font-weight: 900; }
+    .conf-top h2 { font-weight: 800; font-size: 28px; line-height: 1.15; overflow-wrap: anywhere; }
+    .conf-body { padding: 28px 26px; }
+    .conf-body p { font-size: 17px; }
+    .conf-body .wpp { font-weight: 900; font-size: 22px; margin: 10px 0 4px; }
+    .fixbox { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+    .fixbox[hidden] { display: none; }
+    .fixbox .inp { max-width: 240px; }
+
+    dialog.priv { border: 0; border-radius: var(--r); padding: 0; max-width: 620px; width: calc(100% - 32px); }
+    dialog.priv::backdrop { background: rgba(0, 0, 0, .55); }
+    .priv-corpo { padding: 24px 22px; max-height: 75vh; overflow: auto; font-size: 14px; }
+    .priv-corpo h2 { font-size: 20px; font-weight: 800; margin-bottom: 10px; }
+    .priv-corpo h3 { font-size: 15px; font-weight: 700; margin: 14px 0 4px; }
+    .priv-corpo p, .priv-corpo li { color: #333; }
+    .priv-corpo ul { margin-left: 18px; }
+    .priv-pe { padding: 12px 22px 20px; text-align: right; }
+
+    footer.app { padding: 18px 16px; font-size: 12px; color: var(--cinza); font-weight: 300; display: flex; gap: 6px 18px; flex-wrap: wrap; justify-content: center; border-top: 1px solid var(--cinza-10); background: var(--branco); }
+    footer.app b { font-weight: 600; color: var(--preto); }
+
+    @media (max-width: 560px) {
+      .grid2, .chips { grid-template-columns: 1fr; }
+      .card { padding: 20px 18px; }
+      .card h1 { font-size: 23px; }
+      .soc { grid-template-columns: 24px 1fr; }
+      .soc .tel, .soc .telro { grid-column: 2; }
+    }
+  </style>
+</head>
+<body>
+  <header class="app">
+    <div class="dentro">
+      <div class="nome">Fale com a Formatar<small>Formatar · Gestão e Governança</small></div>
+      <img src="/logo-preta.png" alt="Formatar">
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="formulario">
+      <div class="bar" aria-hidden="true"><i id="barra"></i></div>
+      <form class="card" id="form" novalidate>
+        <h1>Fale com a Formatar</h1>
+        <p class="apoio">Responda rapidinho e um especialista entra em contato com você.</p>
+
+        <div class="q" data-campo="pessoas">
+          <span class="t" id="t-pessoas">Quantas pessoas trabalham na empresa, contando você e os sócios?</span>
+          <div class="chips" id="c-pessoas" role="group" aria-labelledby="t-pessoas"></div>
+          <div class="em">Escolha uma opção.</div>
+        </div>
+
+        <div class="q" data-campo="faturamento">
+          <span class="t" id="t-faturamento">Qual é o faturamento médio mensal da empresa?</span>
+          <span class="h" id="h-faturamento">Uma estimativa já ajuda. Cada faixa inclui o valor máximo.</span>
+          <div class="chips" id="c-faturamento" role="group" aria-labelledby="t-faturamento"></div>
+          <div class="em">Escolha uma opção.</div>
+        </div>
+
+        <div class="q" data-campo="momento">
+          <span class="t" id="t-momento">Em que momento você está em relação a resolver os principais desafios da empresa?</span>
+          <div class="chips" id="c-momento" role="group" aria-labelledby="t-momento"></div>
+          <div class="em">Escolha uma opção.</div>
+        </div>
+
+        <div class="q" data-campo="decisao">
+          <span class="t" id="t-decisao">Quem participa da decisão de contratar uma solução para esses desafios?</span>
+          <span class="h">Marque todas que se aplicam.</span>
+          <div class="chips multi" id="c-decisao" role="group" aria-labelledby="t-decisao"></div>
+          <div class="em">Marque pelo menos uma opção.</div>
+        </div>
+
+        <hr class="sep">
+
+        <div class="grid2">
+          <div class="q" data-campo="nome">
+            <label class="t" for="nome">Seu nome</label>
+            <input class="inp" id="nome" maxlength="80" autocomplete="name">
+            <div class="em">Informe seu nome.</div>
+          </div>
+          <div class="q" data-campo="cargo">
+            <label class="t" for="cargo">Seu cargo</label>
+            <select class="inp" id="cargo"><option value="">Selecione…</option></select>
+            <div class="em">Selecione seu cargo.</div>
+          </div>
+          <div class="q" data-campo="whatsapp">
+            <label class="t" for="whats">WhatsApp</label>
+            <input class="inp" id="whats" type="tel" inputmode="tel" maxlength="22" placeholder="(37) 99999-9999" autocomplete="tel">
+            <div class="em" id="em-whats">Informe um WhatsApp com DDD.</div>
+          </div>
+          <div class="q" data-campo="email">
+            <label class="t" for="email">E-mail <span class="opc">(opcional)</span></label>
+            <input class="inp" id="email" type="email" maxlength="120" autocomplete="email" inputmode="email">
+            <div class="em">E-mail inválido.</div>
+          </div>
+        </div>
+
+        <div id="caixa-br">
+          <div class="q" data-campo="documento">
+            <label class="t" for="doc">CNPJ ou CPF</label>
+            <input class="inp" id="doc" maxlength="18" placeholder="00.000.000/0000-00" autocomplete="off" autocapitalize="characters">
+            <div class="doc-st" id="doc-st" aria-live="polite"></div>
+            <button type="button" class="lnk" id="ir-exterior">Minha empresa fica fora do Brasil</button>
+            <div class="em">Informe um CNPJ ou CPF válido.</div>
+          </div>
+          <div class="q" data-campo="empresa" id="q-consulta"><div id="consulta"></div><div class="em" id="em-empresa">Informe o nome da empresa.</div></div>
+        </div>
+
+        <div id="caixa-ex" hidden>
+          <div class="grid2">
+            <div class="q" data-campo="pais">
+              <label class="t" for="pais">País</label>
+              <select class="inp" id="pais"><option value="">Selecione…</option></select>
+              <div class="em">Selecione o país.</div>
+            </div>
+            <div class="q" data-campo="site">
+              <label class="t" for="site">Site da empresa</label>
+              <input class="inp" id="site" placeholder="www.suaempresa.com" autocomplete="url" inputmode="url" maxlength="200">
+              <div class="em">Informe o site da empresa.</div>
+            </div>
+          </div>
+          <div class="q" data-campo="empresa-ex">
+            <label class="t" for="empresa-ex">Nome da empresa</label>
+            <input class="inp" id="empresa-ex" maxlength="120">
+            <div class="note" id="nota-ex"></div>
+            <div class="em">Informe o nome da empresa.</div>
+          </div>
+          <button type="button" class="lnk" id="ir-brasil" style="margin:-10px 0 24px">Minha empresa fica no Brasil</button>
+        </div>
+
+        <div class="q" data-campo="socios" id="q-socios" hidden>
+          <span class="t" id="t-socios">Sócios</span>
+          <span class="h" id="h-socios"></span>
+          <div class="box" id="caixa-socios"></div>
+          <div class="em">Informe pelo menos um sócio com nome.</div>
+        </div>
+
+        <div class="isca" aria-hidden="true"><label>Fax <input type="text" id="fax" tabindex="-1" autocomplete="off"></label></div>
+
+        <div class="q" data-campo="lgpd">
+          <label class="check"><input type="checkbox" id="lgpd"><span><span id="texto-lgpd"></span> <a href="#aviso" id="abrir-aviso">Aviso de privacidade</a></span></label>
+          <div class="em">É preciso autorizar para enviar.</div>
+        </div>
+
+        <button class="btn btn-pri btn-full" type="submit" id="enviar">Enviar respostas</button>
+        <div class="aviso" id="aviso-envio" role="alert" hidden></div>
+      </form>
+    </div>
+
+    <div id="confirmacao" hidden></div>
+  </main>
+
+  <dialog class="priv" id="aviso" aria-labelledby="aviso-titulo">
+    <div class="priv-corpo">
+      <!-- TEXTO PROVISÓRIO (2.47.0): escrito para o Jair revisar; a versão
+           final vem do jurídico (especificação, seção 8). -->
+      <h2 id="aviso-titulo">Aviso de privacidade</h2>
+      <p>Este aviso explica como a Formatar Gestão e Governança trata os dados informados na página Fale com a Formatar, conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018).</p>
+      <h3>Quais dados</h3>
+      <p>Seu nome, cargo, WhatsApp e e-mail; o CNPJ ou CPF (ou o país e o site da empresa); as respostas sobre porte, momento e decisão; e o nome e o telefone dos sócios que você informar.</p>
+      <h3>Para quê</h3>
+      <ul>
+        <li>Entrar em contato com você sobre os serviços da Formatar e preparar essa conversa.</li>
+        <li>Consultar o CNPJ informado em bases públicas (Receita Federal) para conferir os dados da empresa e o quadro de sócios.</li>
+        <li>Registrar os contatos dos sócios para a conversa comercial.</li>
+      </ul>
+      <h3>Dados de sócios informados por você</h3>
+      <p>Ao informar outro sócio, você confirma que pode compartilhar esses dados para este fim. O sócio pode, a qualquer momento, pedir que os dados dele sejam corrigidos ou apagados pelo e-mail abaixo.</p>
+      <h3>Com quem</h3>
+      <p>Os dados ficam no sistema interno da Formatar e são vistos só pela equipe que fará o contato. Não vendemos nem cedemos os dados. Usamos fornecedores de tecnologia (hospedagem e banco de dados) que tratam os dados apenas em nosso nome.</p>
+      <h3>Por quanto tempo</h3>
+      <p>Enquanto houver uma conversa comercial em andamento ou até você pedir a exclusão.</p>
+      <h3>Seus direitos</h3>
+      <p>Você pode pedir acesso, correção, exclusão ou informações sobre o uso dos seus dados, e retirar esta autorização, pelo e-mail <a href="mailto:contato@formatar.com.br">contato@formatar.com.br</a>.</p>
+      <p class="note">Versão 0.1 · 26/11/2026</p>
+    </div>
+    <div class="priv-pe"><button type="button" class="btn btn-sec btn-sm" id="fechar-aviso">Fechar</button></div>
+  </dialog>
+
+  <footer class="app">
+    <span><b>Formatar Gestão e Governança</b></span>
+    <span>contato@formatar.com.br</span>
+    <span>(37) 3213-0005</span>
+  </footer>
+
+  <noscript><p style="padding:24px;text-align:center">Fale com a Formatar pelo WhatsApp: +55 37 9956-4071</p></noscript>
+
+  <script>
+  (function () {
+    'use strict';
+
+    var $ = function (s) { return document.querySelector(s); };
+    function el(tag, classe, texto) {
+      var e = document.createElement(tag);
+      if (classe) e.className = classe;
+      if (texto != null) e.textContent = texto;
+      return e;
+    }
+
+    // Prévia dentro do CRM (BIO aberta no CRM): o envio fica desligado.
+    var previa = false;
+    try {
+      previa = /[?&]previa=1\b/.test(location.search) && window.parent !== window
+        && window.parent.location.origin === location.origin;
+    } catch (e) { previa = false; }
+
+    var parametros = new URLSearchParams(location.search);
+    var ORIGEM = {
+      utm_source: parametros.get('utm_source') || (parametros.get('origem') === 'bio' ? 'bio' : null),
+      utm_medium: parametros.get('utm_medium'),
+      utm_campaign: parametros.get('utm_campaign'),
+      pagina: parametros.get('origem'),
+      desafio_bio: parametros.get('desafio')
+    };
+
+    var O = null;             // as opções, de GET /publico/fale
+    var aberto = Date.now();
+    var S = {
+      pessoas: null, faturamento: null, momento: null, decisao: [],
+      exterior: false, modo: null,               // modo: 'cnpj' | 'falha' | 'cpf' | 'ex'
+      consulta: null, consultando: false, corrigiu: false
+    };
+    var SOCIOS = [];          // { nome, tel, origem: 'receita'|'cliente'|'voce', ativo, voce }
+    var seqConsulta = 0;
+    var ENVIO = null;         // a resposta do POST (token para corrigir o número)
+
+    /* ---------------- utilidades ---------------- */
+    var normal = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); };
+    function nomeProprio(s) {
+      return String(s || '').toLowerCase()
+        .replace(/(^|[\s/(-])(\p{L})/gu, function (m, a, b) { return a + b.toUpperCase(); })
+        .replace(/\b(E|De|Da|Do|Dos|Das)\b/g, function (w) { return w.toLowerCase(); })
+        .replace(/\b(Ltda|Me|Epp|S\/a|Eireli)\b/gi, function (w) { return w.toUpperCase(); });
+    }
+    function mesmoNome(a, b) {
+      var ta = normal(a).split(/\s+/).filter(Boolean), tb = normal(b).split(/\s+/).filter(Boolean);
+      if (!ta.length || !tb.length || ta[0] !== tb[0]) return false;
+      return ta.length === 1 || tb.indexOf(ta[ta.length - 1]) >= 0;
+    }
+    function mascaraFone(v) {
+      var d = v.replace(/\D/g, '').slice(0, 11);
+      if (d.length > 10) return d.replace(/^(\d{2})(\d{5})(\d{0,4}).*/, '($1) $2-$3');
+      if (d.length > 6) return d.replace(/^(\d{2})(\d{4})(\d{0,4}).*/, '($1) $2-$3');
+      if (d.length > 2) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+      return d;
+    }
+    var limpaDoc = function (s) { return String(s).toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 14); };
+    function mascaraDoc(c) {
+      if (!/[A-Z]/.test(c) && c.length <= 11) {
+        return c.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d{1,2})$/, '.$1-$2');
+      }
+      var o = c.slice(0, 2);
+      if (c.length > 2) o += '.' + c.slice(2, 5);
+      if (c.length > 5) o += '.' + c.slice(5, 8);
+      if (c.length > 8) o += '/' + c.slice(8, 12);
+      if (c.length > 12) o += '-' + c.slice(12, 14);
+      return o;
+    }
+    function cpfValido(c) {
+      if (!/^\d{11}$/.test(c) || /^(\d)\1{10}$/.test(c)) return false;
+      var dv = function (n) { var s = 0; for (var i = 0; i < n; i++) s += +c[i] * (n + 1 - i); var r = (s * 10) % 11; return r === 10 ? 0 : r; };
+      return dv(9) === +c[9] && dv(10) === +c[10];
+    }
+    // CNPJ alfanumérico: valor do caractere = código ASCII − 48 (para dígitos, o próprio dígito).
+    function cnpjValido(c) {
+      if (!/^[0-9A-Z]{12}\d{2}$/.test(c) || /^(\d)\1{13}$/.test(c)) return false;
+      var dv = function (b, p) { var s = 0; for (var i = 0; i < p.length; i++) s += (b.charCodeAt(i) - 48) * p[i]; var r = s % 11; return r < 2 ? 0 : 11 - r; };
+      var d1 = dv(c, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+      var d2 = dv(c.slice(0, 12) + d1, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+      return d1 === +c[12] && d2 === +c[13];
+    }
+    function tipoDoc(c) {
+      if (c.length === 11 && /^\d+$/.test(c)) return cpfValido(c) ? 'PF' : null;
+      if (c.length === 14) return cnpjValido(c) ? 'PJ' : null;
+      return null;
+    }
+    var dominio = function (s) {
+      return String(s || '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').split(/[/?#:\s]/)[0];
+    };
+    var dominioValido = function (d) { return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d); };
+    var souSocio = function () { return O && $('#cargo').value === O.cargoSocio; };
+
+    /* ---------------- perguntas de escolha ---------------- */
+    function chips(caixa, opcoes, chave, idxRotulo) {
+      caixa.textContent = '';
+      opcoes.forEach(function (o) {
+        var b = el('button', 'chip', o[idxRotulo || 1]);
+        b.type = 'button';
+        b.dataset.v = o[0];
+        b.setAttribute('aria-pressed', String(S[chave] === o[0]));
+        caixa.appendChild(b);
+      });
+    }
+    function ligarUnica(caixa, chave) {
+      caixa.addEventListener('click', function (ev) {
+        var b = ev.target.closest('.chip'); if (!b) return;
+        S[chave] = b.dataset.v;
+        caixa.querySelectorAll('.chip').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+        mudou();
+      });
+    }
+    function desenharFaturamento() {
+      chips($('#c-faturamento'), O.faturamento, 'faturamento', S.exterior ? 2 : 1);
+      $('#h-faturamento').textContent = (S.exterior ? 'Valores em dólar (US$). ' : '') + 'Uma estimativa já ajuda. Cada faixa inclui o valor máximo.';
+    }
+    function desenharDecisao() {
+      var caixa = $('#c-decisao');
+      caixa.textContent = '';
+      O.decisao.forEach(function (o) {
+        var b = el('button', 'chip', o[1]);
+        b.type = 'button'; b.dataset.v = o[0];
+        b.setAttribute('aria-pressed', String(S.decisao.indexOf(o[0]) >= 0));
+        caixa.appendChild(b);
+      });
+    }
+
+    /* ---------------- documento e consulta ---------------- */
+    var docIn = $('#doc');
+    docIn.addEventListener('input', function () {
+      var c = limpaDoc(docIn.value);
+      docIn.value = mascaraDoc(c);
+      var st = $('#doc-st'), t = tipoDoc(c), letra = /[A-Z]/.test(c);
+      if (!c) { st.className = 'doc-st'; st.textContent = ''; }
+      else if (t === 'PF') { st.className = 'doc-st ok'; st.textContent = '✓ CPF válido'; }
+      else if (t === 'PJ') { st.className = 'doc-st ok'; st.textContent = '✓ CNPJ válido'; }
+      else if ((c.length === 11 && !letra) || c.length === 14) { st.className = 'doc-st bad'; st.textContent = 'Número não confere. Confira os dígitos.'; }
+      else { st.className = 'doc-st'; st.textContent = ''; }
+
+      if (t === 'PJ') { if (!S.consulta || S.consulta.cnpj !== c) consultar(c); }
+      else if (t === 'PF') { if (S.modo !== 'cpf') { seqConsulta++; S.consulta = null; S.consultando = false; modoManual('cpf'); } }
+      else { seqConsulta++; S.consulta = null; S.consultando = false; S.modo = null; $('#consulta').textContent = ''; SOCIOS = []; $('#q-socios').hidden = true; }
+      mudou();
+    });
+
+    function consultar(c) {
+      var seq = ++seqConsulta;
+      S.consultando = true; S.consulta = null; S.corrigiu = false; S.modo = 'cnpj';
+      $('#q-socios').hidden = true;
+      var caixa = $('#consulta');
+      caixa.textContent = '';
+      var l = el('div', 'loading'); l.appendChild(el('span', 'spin')); l.appendChild(el('span', null, 'Buscando os dados da empresa…'));
+      caixa.appendChild(l);
+      fetch('/publico/cnpj?c=' + encodeURIComponent(c), { headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
+        .catch(function () { return { ok: false }; })
+        .then(function (r) {
+          if (seq !== seqConsulta) return;
+          S.consultando = false;
+          if (!r || !r.ok || !r.razao) { modoManual('falha'); mudou(); return; }
+          S.consulta = { cnpj: c, razao: r.razao, fantasia: r.fantasia, municipio: r.municipio, uf: r.uf, socios: r.socios || [] };
+          desenharEmpresa();
+          SOCIOS = S.consulta.socios.map(function (n) { return { nome: nomeProprio(n), tel: '', origem: 'receita', ativo: true, voce: false }; });
+          $('#q-socios').hidden = false;
+          sincronizarVoce(); mudou();
+        });
+    }
+
+    function desenharEmpresa() {
+      var r = S.consulta, caixa = $('#consulta');
+      caixa.textContent = '';
+      var box = el('div', 'box');
+      box.appendChild(el('div', 'bt', 'Empresa'));
+      box.appendChild(el('div', 'razao', r.razao));
+      var linha = [r.fantasia ? nomeProprio(r.fantasia) : null, r.municipio ? nomeProprio(r.municipio) + (r.uf ? '/' + r.uf : '') : null].filter(Boolean).join(' · ');
+      if (linha) box.appendChild(el('div', 'note', linha));
+      var corrigir = el('button', 'lnk', 'Não é essa empresa? Corrigir');
+      corrigir.type = 'button'; corrigir.style.marginTop = '6px';
+      var edicao = el('div'); edicao.hidden = true; edicao.style.marginTop = '8px';
+      var rotulo = el('label', null, 'Nome da empresa'); rotulo.htmlFor = 'razao-corrigida';
+      var inp = el('input', 'inp'); inp.id = 'razao-corrigida'; inp.maxLength = 120; inp.value = r.razao;
+      inp.addEventListener('input', mudou);
+      edicao.appendChild(rotulo); edicao.appendChild(inp);
+      corrigir.addEventListener('click', function () { S.corrigiu = true; edicao.hidden = false; corrigir.hidden = true; inp.focus(); mudou(); });
+      box.appendChild(corrigir); box.appendChild(edicao);
+      box.appendChild(el('div', 'note', 'Fonte: Receita Federal'));
+      caixa.appendChild(box);
+    }
+
+    function modoManual(tipo) {
+      S.modo = tipo;
+      var caixa = $('#consulta');
+      caixa.textContent = '';
+      if (tipo === 'falha' || tipo === 'cpf') {
+        var box = el('div', 'box');
+        if (tipo === 'falha') box.appendChild(el('div', 'bt', 'Não conseguimos buscar os dados deste CNPJ agora.'));
+        var rotulo = el('label', null, tipo === 'falha' ? 'Nome da empresa' : 'Nome do negócio ');
+        if (tipo === 'cpf') rotulo.appendChild(el('span', 'opc', '(opcional)'));
+        rotulo.htmlFor = 'empresa-manual';
+        var inp = el('input', 'inp'); inp.id = 'empresa-manual'; inp.maxLength = 120;
+        inp.addEventListener('input', mudou);
+        box.appendChild(rotulo); box.appendChild(inp);
+        caixa.appendChild(box);
+      }
+      SOCIOS = SOCIOS.filter(function (s) { return s.origem === 'cliente'; });
+      $('#q-socios').hidden = false;
+      sincronizarVoce();
+    }
+
+    /* ---------------- sócios e "Você" ---------------- */
+    function sincronizarVoce() {
+      if ($('#q-socios').hidden) return;
+      var nome = $('#nome').value.trim(), eu = souSocio();
+      SOCIOS.forEach(function (s) { if (s.origem === 'receita') s.voce = eu && !!nome && mesmoNome(nome, s.nome); });
+      var achou = SOCIOS.some(function (s) { return s.origem === 'receita' && s.voce; });
+      SOCIOS = SOCIOS.filter(function (s) { return s.origem !== 'voce'; });
+      if (eu) SOCIOS = SOCIOS.filter(function (s) { return !(s.origem === 'cliente' && !s.nome.trim() && !s.tel); });
+      if (eu && !achou) SOCIOS.unshift({ nome: nome, tel: '', origem: 'voce', ativo: true, voce: true });
+      if (!eu && S.modo !== 'cnpj' && !SOCIOS.some(function (s) { return s.origem === 'cliente'; })) {
+        SOCIOS.push({ nome: '', tel: '', origem: 'cliente', ativo: true, voce: false });
+      }
+      var temReceita = SOCIOS.some(function (s) { return s.origem === 'receita'; });
+      $('#t-socios').textContent = eu && !temReceita ? 'Tem outros sócios?' : 'Sócios';
+      $('#h-socios').textContent = temReceita
+        ? (eu ? 'Encontramos estes sócios no CNPJ. Você já está marcado. Desmarque quem não faz mais parte e adicione quem faltar.'
+              : 'Encontramos estes sócios no CNPJ. Desmarque quem não faz mais parte e adicione quem faltar.')
+        : (eu ? 'Você já está incluído. Adicione os demais sócios, se houver.' : 'Informe os sócios. Telefone é opcional.');
+      desenharSocios();
+    }
+
+    function desenharSocios() {
+      var caixa = $('#caixa-socios');
+      caixa.textContent = '';
+      var meuTel = $('#whats').value, meuNome = $('#nome').value.trim();
+      SOCIOS.forEach(function (s, i) {
+        var linha = el('div', 'soc' + (s.ativo ? '' : ' off'));
+        if (s.voce) {
+          linha.appendChild(el('span', 'trava', '✓'));
+          var nm = el('span', 'nm', s.origem === 'receita' ? s.nome : (meuNome || 'Você'));
+          nm.appendChild(el('span', 'voce', 'VOCÊ'));
+          nm.appendChild(el('small', null, (s.origem === 'receita' ? 'do CNPJ · ' : '') + 'seu contato acima'));
+          linha.appendChild(nm);
+          linha.appendChild(el('span', 'telro', meuTel || '—'));
+          caixa.appendChild(linha);
+          return;
+        }
+        if (s.origem === 'receita') {
+          var ck = el('input'); ck.type = 'checkbox'; ck.checked = s.ativo; ck.dataset.i = i; ck.dataset.f = 'ativo';
+          ck.setAttribute('aria-label', 'Manter ' + s.nome + ' como sócio');
+          linha.appendChild(ck);
+          var n2 = el('span', 'nm', s.nome); n2.appendChild(el('small', null, 'do CNPJ'));
+          linha.appendChild(n2);
+        } else {
+          var rm = el('button', 'rm', '×'); rm.type = 'button'; rm.dataset.i = i; rm.dataset.f = 'rm';
+          rm.setAttribute('aria-label', 'Remover este sócio');
+          linha.appendChild(rm);
+          var ni = el('input', 'inp'); ni.dataset.i = i; ni.dataset.f = 'nome'; ni.placeholder = 'Nome do sócio'; ni.maxLength = 80; ni.value = s.nome;
+          ni.setAttribute('aria-label', 'Nome do sócio');
+          linha.appendChild(ni);
+        }
+        var tel = el('input', 'inp tel'); tel.dataset.i = i; tel.dataset.f = 'tel'; tel.type = 'tel'; tel.inputMode = 'tel';
+        tel.placeholder = 'Telefone (opcional)'; tel.maxLength = 22; tel.value = s.tel; tel.disabled = !s.ativo;
+        tel.setAttribute('aria-label', 'Telefone do sócio (opcional)');
+        linha.appendChild(tel);
+        caixa.appendChild(linha);
+      });
+      var add = el('button', 'lnk add', '+ Adicionar sócio'); add.type = 'button';
+      add.addEventListener('click', function () {
+        SOCIOS.push({ nome: '', tel: '', origem: 'cliente', ativo: true, voce: false });
+        desenharSocios();
+        var ins = caixa.querySelectorAll('input[data-f=nome]');
+        if (ins.length) ins[ins.length - 1].focus();
+        mudou();
+      });
+      caixa.appendChild(add);
+    }
+    $('#caixa-socios').addEventListener('input', function (ev) {
+      var t = ev.target, i = +t.dataset.i, f = t.dataset.f;
+      if (isNaN(i) || !SOCIOS[i]) return;
+      if (f === 'tel') { if (!S.exterior) t.value = mascaraFone(t.value); else t.value = t.value.replace(/[^\d+\s]/g, ''); SOCIOS[i].tel = t.value; }
+      else if (f === 'nome') SOCIOS[i].nome = t.value;
+      mudou();
+    });
+    $('#caixa-socios').addEventListener('change', function (ev) {
+      var t = ev.target;
+      if (t.dataset.f !== 'ativo') return;
+      SOCIOS[+t.dataset.i].ativo = t.checked;
+      desenharSocios(); mudou();
+    });
+    $('#caixa-socios').addEventListener('click', function (ev) {
+      var t = ev.target.closest('[data-f=rm]');
+      if (!t) return;
+      SOCIOS.splice(+t.dataset.i, 1);
+      desenharSocios(); mudou();
+    });
+
+    /* ---------------- fora do Brasil ---------------- */
+    function irExterior(sim) {
+      S.exterior = sim;
+      $('#caixa-br').hidden = sim;
+      $('#caixa-ex').hidden = !sim;
+      var w = $('#whats');
+      w.placeholder = sim ? '+1 555 123 4567' : '(37) 99999-9999';
+      w.value = '';
+      $('#em-whats').textContent = sim ? 'Informe o WhatsApp com o código do país.' : 'Informe um WhatsApp com DDD.';
+      desenharFaturamento();
+      seqConsulta++; S.consulta = null; S.consultando = false; S.corrigiu = false;
+      if (sim) {
+        docIn.value = ''; $('#doc-st').textContent = ''; $('#consulta').textContent = '';
+        SOCIOS = []; modoManual('ex');
+      } else {
+        SOCIOS = []; S.modo = null; $('#q-socios').hidden = true;
+      }
+      mudou();
+    }
+    $('#ir-exterior').addEventListener('click', function () { irExterior(true); });
+    $('#ir-brasil').addEventListener('click', function () { irExterior(false); });
+    $('#pais').addEventListener('change', function () {
+      var p = O.paises.filter(function (x) { return x[0] === $('#pais').value; })[0];
+      var w = $('#whats');
+      if (p && (!w.value || /^\+\d*\s?$/.test(w.value))) w.value = p[2] + ' ';
+      sincronizarVoce(); mudou();
+    });
+    $('#site').addEventListener('change', function () {
+      var d = dominio($('#site').value);
+      if (!dominioValido(d)) return;
+      var e = $('#empresa-ex');
+      if (!e.value) {
+        e.value = nomeProprio(d.split('.')[0].replace(/-/g, ' '));
+        $('#nota-ex').textContent = 'Preenchemos pelo endereço do site. Confira e corrija se precisar.';
+      }
+      mudou();
+    });
+    ['site', 'empresa-ex'].forEach(function (id) { $('#' + id).addEventListener('input', mudou); });
+
+    /* ---------------- seus dados ---------------- */
+    $('#whats').addEventListener('input', function (ev) {
+      var t = ev.target;
+      t.value = S.exterior ? t.value.replace(/[^\d+\s]/g, '') : mascaraFone(t.value);
+      sincronizarVoce(); mudou();
+    });
+    $('#nome').addEventListener('input', function () { sincronizarVoce(); mudou(); });
+    $('#cargo').addEventListener('change', function () { sincronizarVoce(); mudou(); });
+    $('#email').addEventListener('input', mudou);
+    $('#lgpd').addEventListener('change', mudou);
+
+    /* ---------------- validação ---------------- */
+    function campos() {
+      var l = ['pessoas', 'faturamento', 'momento', 'decisao', 'nome', 'cargo', 'whatsapp'];
+      if (S.exterior) l.push('pais', 'site', 'empresa-ex'); else l.push('documento', 'empresa');
+      l.push('socios', 'lgpd');
+      return l;
+    }
+    function valido(k) {
+      switch (k) {
+        case 'decisao': return S.decisao.length > 0;
+        case 'documento': return !!tipoDoc(limpaDoc(docIn.value));
+        case 'empresa': {
+          if (S.modo === 'cnpj') return !S.consultando && !!S.consulta && (!S.corrigiu || ($('#razao-corrigida') || {}).value.trim().length > 1);
+          if (S.modo === 'falha') return ((($('#empresa-manual') || {}).value) || '').trim().length > 1;
+          return true;
+        }
+        case 'pais': return !!$('#pais').value;
+        case 'site': return dominioValido(dominio($('#site').value));
+        case 'empresa-ex': return $('#empresa-ex').value.trim().length > 1;
+        case 'socios': return SOCIOS.some(function (s) { return s.ativo && (s.voce ? $('#nome').value.trim().length > 1 : s.nome.trim().length > 1); });
+        case 'nome': return $('#nome').value.trim().length > 1;
+        case 'cargo': return !!$('#cargo').value;
+        case 'whatsapp': { var d = $('#whats').value.replace(/\D/g, ''); return S.exterior ? d.length >= 8 : (d.length === 10 || d.length === 11); }
+        case 'email': { var v = $('#email').value.trim(); return !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v); }
+        case 'lgpd': return $('#lgpd').checked;
+        default: return S[k] !== null && S[k] !== '';
+      }
+    }
+    function bloco(k) { return document.querySelector('.q[data-campo="' + k + '"]'); }
+    function mudou() {
+      document.querySelectorAll('.q.err').forEach(function (q) { if (valido(q.dataset.campo)) q.classList.remove('err'); });
+      var l = campos();
+      $('#barra').style.width = (l.filter(valido).length / l.length * 100) + '%';
+    }
+    function marcarErro(k, msg) {
+      var q = bloco(k === 'empresa' && S.exterior ? 'empresa-ex' : k);
+      if (!q) return null;
+      if (msg) { var em = q.querySelector('.em'); if (em) em.textContent = msg; }
+      q.classList.add('err');
+      return q;
+    }
+
+    /* ---------------- envio ---------------- */
+    $('#form').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      $('#aviso-envio').hidden = true;
+      var primeiro = null;
+      campos().concat(['email']).forEach(function (k) {
+        var q = bloco(k); if (!q || q.hidden) return;
+        var ok = valido(k);
+        q.classList.toggle('err', !ok);
+        if (!ok && !primeiro) primeiro = q;
+      });
+      if (primeiro) { primeiro.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+
+      if (previa) { avisar('Prévia: dentro do CRM o envio fica desligado. Na página pública, este botão cria o lead no Funil.'); return; }
+
+      var empresa = '';
+      if (S.exterior) empresa = $('#empresa-ex').value;
+      else if (S.modo === 'cnpj' && S.corrigiu) empresa = ($('#razao-corrigida') || {}).value || '';
+      else if (S.modo === 'falha' || S.modo === 'cpf') empresa = ($('#empresa-manual') || {}).value || '';
+
+      var corpo = {
+        pessoas: S.pessoas, faturamento: S.faturamento, momento: S.momento, decisao: S.decisao.slice(),
+        nome: $('#nome').value, cargo: $('#cargo').value, whatsapp: $('#whats').value, email: $('#email').value,
+        exterior: S.exterior, documento: S.exterior ? '' : docIn.value,
+        pais: S.exterior ? $('#pais').value : '', site: S.exterior ? $('#site').value : '',
+        empresa: empresa, corrigiu_razao: S.modo === 'cnpj' && S.corrigiu,
+        socios: SOCIOS.filter(function (s) { return s.origem !== 'voce' && (s.origem === 'receita' || s.nome.trim()); })
+          .map(function (s) { return { nome: s.nome, telefone: s.voce ? '' : s.tel, origem: s.origem, ativo: s.ativo }; }),
+        lgpd: $('#lgpd').checked === true,
+        origem: ORIGEM,
+        fax: $('#fax').value,
+        t: Date.now() - aberto
+      };
+
+      var b = $('#enviar');
+      b.disabled = true; b.textContent = 'Enviando…';
+      fetch('/publico/fale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (x) {
+          if (x.ok && x.d.ok) { ENVIO = x.d; return confirmar(); }
+          var q = x.d.campo ? marcarErro(x.d.campo, x.d.error) : null;
+          if (q) q.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          else avisar(x.d.error || 'Não foi possível enviar agora. Tente de novo em instantes.');
+        })
+        .catch(function () { avisar('Sem conexão no momento. Tente de novo em instantes.'); })
+        .then(function () { b.disabled = false; b.textContent = 'Enviar respostas'; });
+    });
+    function avisar(msg) { var a = $('#aviso-envio'); a.textContent = msg; a.hidden = false; a.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+
+    /* ---------------- confirmação ---------------- */
+    function confirmar() {
+      $('#formulario').hidden = true;
+      var c = $('#confirmacao');
+      c.textContent = '';
+      c.hidden = false;
+      var caixa = el('div', 'conf');
+      var topo = el('div', 'conf-top');
+      topo.appendChild(el('div', 'ic', '✓'));
+      var primeiro = ENVIO.primeiroNome || $('#nome').value.trim().split(' ')[0];
+      topo.appendChild(el('h2', null, 'Recebemos suas informações, ' + primeiro + '!'));
+      caixa.appendChild(topo);
+      var corpo = el('div', 'conf-body');
+      var p = el('p');
+      p.appendChild(document.createTextNode('Vamos avaliar estas informações e entramos em contato com você em até '));
+      p.appendChild(el('b', null, '2 dias úteis'));
+      p.appendChild(document.createTextNode(' pelo WhatsApp:'));
+      corpo.appendChild(p);
+      var numero = el('div', 'wpp', ENVIO.whatsapp);
+      corpo.appendChild(numero);
+      var abrir = el('button', 'lnk', 'Corrigir número'); abrir.type = 'button';
+      var fix = el('div', 'fixbox'); fix.hidden = true;
+      var inp = el('input', 'inp'); inp.type = 'tel'; inp.inputMode = 'tel'; inp.maxLength = 22; inp.value = ENVIO.whatsapp;
+      inp.setAttribute('aria-label', 'WhatsApp correto');
+      inp.addEventListener('input', function () { inp.value = S.exterior ? inp.value.replace(/[^\d+\s]/g, '') : mascaraFone(inp.value); });
+      var salvar = el('button', 'btn btn-sec btn-sm', 'Salvar'); salvar.type = 'button';
+      var msg = el('div', 'note');
+      fix.appendChild(inp); fix.appendChild(salvar);
+      abrir.addEventListener('click', function () { fix.hidden = !fix.hidden; if (!fix.hidden) inp.focus(); });
+      salvar.addEventListener('click', function () {
+        salvar.disabled = true; msg.textContent = '';
+        fetch('/publico/fale', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: ENVIO.token, whatsapp: inp.value }) })
+          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+          .then(function (x) {
+            if (x.ok && x.d.ok) { ENVIO.whatsapp = x.d.whatsapp; numero.textContent = x.d.whatsapp; fix.hidden = true; msg.textContent = 'Número corrigido.'; }
+            else { msg.textContent = x.d.error || 'Não foi possível corrigir agora.'; inp.style.borderColor = 'var(--ruim)'; }
+          })
+          .catch(function () { msg.textContent = 'Sem conexão no momento.'; })
+          .then(function () { salvar.disabled = false; });
+      });
+      corpo.appendChild(abrir); corpo.appendChild(fix); corpo.appendChild(msg);
+      caixa.appendChild(corpo);
+      c.appendChild(caixa);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    /* ---------------- aviso de privacidade ---------------- */
+    var aviso = $('#aviso');
+    $('#abrir-aviso').addEventListener('click', function (ev) {
+      ev.preventDefault();
+      if (aviso.showModal) aviso.showModal(); else aviso.setAttribute('open', '');
+    });
+    $('#fechar-aviso').addEventListener('click', function () { if (aviso.close) aviso.close(); else aviso.removeAttribute('open'); });
+
+    /* ---------------- início ---------------- */
+    function montar(opcoes) {
+      O = opcoes;
+      $('#texto-lgpd').textContent = O.lgpd;
+      chips($('#c-pessoas'), O.pessoas, 'pessoas'); ligarUnica($('#c-pessoas'), 'pessoas');
+      desenharFaturamento(); ligarUnica($('#c-faturamento'), 'faturamento');
+      chips($('#c-momento'), O.momento, 'momento'); ligarUnica($('#c-momento'), 'momento');
+      desenharDecisao();
+      $('#c-decisao').addEventListener('click', function (ev) {
+        var b = ev.target.closest('.chip'); if (!b) return;
+        var v = b.dataset.v, ex = O.decisaoExclusiva;
+        if (v === ex) S.decisao = S.decisao.indexOf(ex) >= 0 ? [] : [ex];
+        else {
+          S.decisao = S.decisao.filter(function (x) { return x !== ex; });
+          S.decisao = S.decisao.indexOf(v) >= 0 ? S.decisao.filter(function (x) { return x !== v; }) : S.decisao.concat([v]);
+        }
+        desenharDecisao(); mudou();
+      });
+      O.cargos.forEach(function (c) { var op = el('option', null, c[1]); op.value = c[0]; $('#cargo').appendChild(op); });
+      O.paises.forEach(function (p) { var op = el('option', null, p[1]); op.value = p[0]; $('#pais').appendChild(op); });
+      mudou();
+    }
+
+    fetch('/publico/fale', { headers: { Accept: 'application/json' } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { montar(d.opcoes); })
+      .catch(function () {
+        var f = $('#form');
+        f.textContent = '';
+        f.appendChild(el('h1', null, 'Fale com a Formatar'));
+        var p = el('p', 'apoio', 'Não conseguimos carregar o formulário agora. Fale com a gente pelo WhatsApp: ');
+        var a = el('a', null, '+55 37 9956-4071'); a.href = 'https://wa.me/553799564071'; a.rel = 'noopener';
+        p.appendChild(a);
+        f.appendChild(p);
+      });
+  })();
+  </script>
+</body>
+</html>

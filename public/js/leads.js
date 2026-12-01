@@ -51,15 +51,26 @@ const Leads = (() => {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+  // 2.47.0: o CNPJ alfanumérico (letras nas 12 primeiras posições) fica
+  // com as letras; o resto, só dígitos. Mesma regra de _lib/documento.js.
+  function limparDocumento(v) {
+    const a = String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    return /[A-Z]/.test(a) && /^[0-9A-Z]{12}\d{2}$/.test(a) ? a : String(v || '').replace(/\D/g, '');
+  }
+
   function formatarDocumento(v) {
-    const d = String(v || '').replace(/\D/g, '');
+    const d = limparDocumento(v);
     if (d.length === 14) return `${d.slice(0,2)}.${d.slice(2,5)}.${d.slice(5,8)}/${d.slice(8,12)}-${d.slice(12)}`;
     if (d.length === 11) return `${d.slice(0,3)}.${d.slice(3,6)}.${d.slice(6,9)}-${d.slice(9)}`;
     return v || '—';
   }
 
+  // Telefone com "+" é de fora do Brasil (Fale com a Formatar, 2.47.0): já
+  // traz o código do país, não leva o 55.
   function linkWhatsApp(telefone) {
-    const d = String(telefone || '').replace(/\D/g, '');
+    const t = String(telefone || '').trim();
+    const d = t.replace(/\D/g, '');
+    if (t.startsWith('+')) return d.length >= 8 ? `https://wa.me/${d}` : null;
     if (d.length < 10) return null;
     return `https://wa.me/55${d}`;
   }
@@ -194,7 +205,7 @@ const Leads = (() => {
 
   function linha(lead) {
     const wa = linkWhatsApp(lead.telefone);
-    const cnpj = String(lead.documento || '').replace(/\D/g, '');
+    const cnpj = limparDocumento(lead.documento);
 
     // `origem` é o nome antigo da coluna; leads gravados antes do Lote A
     // ainda a usam, e a leitura precisa cobrir os dois.

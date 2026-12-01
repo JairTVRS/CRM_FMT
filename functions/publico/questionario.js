@@ -1,6 +1,10 @@
 /**
  * POST /publico/questionario — o envio do questionário da página BIO (2.46.0).
  *
+ * 2.47.0: SUBSTITUÍDO pelo Fale com a Formatar (/publico/fale). Fica no ar
+ * mais uma versão só para quem ainda tem a /bio antiga em cache no celular;
+ * remover na 2.48.0 (junto com _lib/questionario-bio.js e a prova dele).
+ *
  * SEM LOGIN, como a /bio: quem responde é qualquer pessoa. É a ÚNICA rota
  * pública que grava, e grava só isto: um lead novo em "Novo Lead" (ou um
  * registro no lead que já existe) e a linha em `bio_respostas`.

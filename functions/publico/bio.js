@@ -7,16 +7,14 @@
  *   - os últimos vídeos do canal do YouTube.
  * Nada de dado de lead, cliente ou usuário — nem quem trocou a imagem.
  *
- *   - as perguntas do questionário (2.46.0), que vivem em
- *     _lib/questionario-bio.js — a página não tem cópia delas.
+ * 2.47.0: as perguntas do questionário (2.46.0) saíram daqui — os botões
+ * de conversa levam ao Fale com a Formatar (/fale, GET /publico/fale).
  *
- * { vagas: { capa: { v: 3, link: null }, ... }, videos: [{ id, titulo, publicado }],
- *   questionario: [{ id, tipo, titulo, opcoes, ... }] }
+ * { vagas: { capa: { v: 3, link: null }, ... }, videos: [{ id, titulo, publicado }] }
  * Só aparecem as vagas que têm imagem ou link.
  */
 
 import { VAGAS, buscarVideos } from '../api/_lib/bio.js';
-import { perguntasParaPagina } from '../api/_lib/questionario-bio.js';
 
 export async function onRequestGet(context) {
   const vagas = {};
@@ -34,7 +32,7 @@ export async function onRequestGet(context) {
 
   const videos = await buscarVideos();
 
-  return new Response(JSON.stringify({ vagas, videos, questionario: perguntasParaPagina() }), {
+  return new Response(JSON.stringify({ vagas, videos }), {
     status: 200,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',

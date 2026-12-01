@@ -37,7 +37,8 @@ const Conversao = (() => {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
   function formatarCnpj(v) {
-    const d = String(v || '').replace(/\D/g, '');
+    const a = String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '');   // 2.47.0: CNPJ alfanumérico
+    const d = /[A-Z]/.test(a) && /^[0-9A-Z]{12}\d{2}$/.test(a) ? a : String(v || '').replace(/\D/g, '');
     if (d.length !== 14) return v || '';
     return `${d.slice(0,2)}.${d.slice(2,5)}.${d.slice(5,8)}/${d.slice(8,12)}-${d.slice(12)}`;
   }

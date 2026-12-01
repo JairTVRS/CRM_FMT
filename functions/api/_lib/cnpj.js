@@ -24,29 +24,17 @@ const TTL_CACHE_DIAS = 30;
    UTILIDADES
    ========================================================================== */
 
+// 2.47.0: a regra do documento (inclusive o CNPJ alfanumérico) vive só em
+// _lib/documento.js. Estes nomes ficam porque o dossiê, a conversão e os
+// clientes já os importam daqui.
+import { limparDocumento, cnpjValido as cnpjValidoDoc } from './documento.js';
+
 export function limparCnpj(valor) {
-  return String(valor || '').replace(/\D/g, '');
+  return limparDocumento(valor);
 }
 
 export function cnpjValido(valor) {
-  const c = limparCnpj(valor);
-  if (c.length !== 14) return false;
-  if (/^(\d)\1{13}$/.test(c)) return false; // 00000000000000 e afins
-
-  const calcular = (base, pesoInicial) => {
-    let soma = 0;
-    let peso = pesoInicial;
-    for (const digito of base) {
-      soma += Number(digito) * peso;
-      peso = peso === 2 ? 9 : peso - 1;
-    }
-    const resto = soma % 11;
-    return resto < 2 ? 0 : 11 - resto;
-  };
-
-  const dv1 = calcular(c.slice(0, 12), 5);
-  const dv2 = calcular(c.slice(0, 13), 6);
-  return dv1 === Number(c[12]) && dv2 === Number(c[13]);
+  return cnpjValidoDoc(valor);
 }
 
 export function formatarCnpj(valor) {
@@ -67,9 +55,12 @@ async function buscarComTimeout(url) {
   const controle = new AbortController();
   const timer = setTimeout(() => controle.abort(), TIMEOUT_MS);
   try {
+    // 2.47.0: sem User-Agent, a BrasilAPI e a OpenCNPJ recusam a chamada
+    // (429/403 vistos a partir do Worker em 26/11/2026). Identificação
+    // genérica, sem nada da Formatar nem do cliente.
     return await fetch(url, {
       signal: controle.signal,
-      headers: { Accept: 'application/json' }
+      headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (compatible; consulta-cnpj/1.0)' }
     });
   } finally {
     clearTimeout(timer);
@@ -83,7 +74,15 @@ async function buscarComTimeout(url) {
    ========================================================================== */
 
 function normalizar(bruto, fonte) {
-  const socios = (bruto.qsa || bruto.socios || []).map((s) => ({
+  // 2.47.0: a OpenCNPJ manda o quadro em "QSA" (maiúsculas), o CNAE em
+  // "cnae_principal" (texto) com a descrição em "cnaes[]", e os secundários
+  // como lista de códigos. Sem ler esses nomes, toda consulta que caía na
+  // OpenCNPJ (a BrasilAPI limita com 429) voltava sem CNAE e sem sócios.
+  const cnaesDescritos = Array.isArray(bruto.cnaes) ? bruto.cnaes : [];
+  const descricaoDoCnae = (cod) => (cnaesDescritos.find((c) => String(c.codigo || '').replace(/\D/g, '') === String(cod).replace(/\D/g, ''))?.descricao) || null;
+  const principalOpen = cnaesDescritos.find((c) => c.is_principal);
+
+  const socios = (bruto.qsa || bruto.QSA || bruto.socios || []).map((s) => ({
     nome: s.nome_socio || s.nome || null,
     qualificacao: s.qualificacao_socio || s.qualificacao || null,
     entrada: s.data_entrada_sociedade || s.data_entrada || null,
@@ -91,10 +90,9 @@ function normalizar(bruto, fonte) {
   })).filter((s) => s.nome);
 
   const secundarios = (bruto.cnaes_secundarios || bruto.cnaes_secundarias || [])
-    .map((c) => ({
-      codigo: String(c.codigo || c.code || ''),
-      descricao: c.descricao || c.text || null
-    }))
+    .map((c) => (typeof c === 'object' && c
+      ? { codigo: String(c.codigo || c.code || ''), descricao: c.descricao || c.text || null }
+      : { codigo: String(c), descricao: descricaoDoCnae(c) }))
     .filter((c) => c.descricao);
 
   const abertura =
@@ -115,10 +113,12 @@ function normalizar(bruto, fonte) {
     dataAbertura: abertura,
     anosDeMercado: anosEntre(abertura),
 
-    situacao: bruto.descricao_situacao_cadastral || bruto.situacao || null,
+    situacao: bruto.descricao_situacao_cadastral || bruto.situacao_cadastral || bruto.situacao || null,
     dataSituacao: bruto.data_situacao_cadastral || bruto.data_situacao || null,
 
     naturezaJuridica: bruto.natureza_juridica || null,
+    // 2.47.0: o código diz se é entidade sem fins lucrativos (começa com 3).
+    naturezaCodigo: String(bruto.codigo_natureza_juridica || bruto.natureza_juridica_codigo || '') || null,
     porte: bruto.porte || bruto.descricao_porte || bruto.porte_empresa
       || bruto.descricao_porte_empresa || bruto.codigo_porte || null,
     capitalSocial: (() => {
@@ -132,10 +132,17 @@ function normalizar(bruto, fonte) {
     })(),
     simplesNacional: bruto.opcao_pelo_simples ?? null,
 
-    cnaePrincipal: {
-      codigo: String(bruto.cnae_fiscal || bruto.cnae_fiscal_principal || '') || null,
-      descricao: bruto.cnae_fiscal_descricao || bruto.atividade_principal?.[0]?.text || null
-    },
+    cnaePrincipal: (() => {
+      const codigo = String(bruto.cnae_fiscal || bruto.cnae_fiscal_principal
+        || (typeof bruto.cnae_principal === 'object' ? bruto.cnae_principal?.codigo : bruto.cnae_principal)
+        || principalOpen?.codigo || '') || null;
+      return {
+        codigo,
+        descricao: bruto.cnae_fiscal_descricao || bruto.atividade_principal?.[0]?.text
+          || (typeof bruto.cnae_principal === 'object' ? bruto.cnae_principal?.descricao : null)
+          || principalOpen?.descricao || (codigo ? descricaoDoCnae(codigo) : null) || null
+      };
+    })(),
     cnaesSecundarios: secundarios,
 
     endereco: {
@@ -148,7 +155,8 @@ function normalizar(bruto, fonte) {
     },
 
     contato: {
-      telefone: bruto.ddd_telefone_1 || bruto.telefone || null,
+      telefone: bruto.ddd_telefone_1 || bruto.telefone
+        || (Array.isArray(bruto.telefones) && bruto.telefones[0] ? `${bruto.telefones[0].ddd || ''}${bruto.telefones[0].numero || ''}` : null) || null,
       email: bruto.email || null
     },
 

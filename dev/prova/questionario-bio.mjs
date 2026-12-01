@@ -208,21 +208,16 @@ ok(sm.status === 503 && sm.corpo.code === 'SEM_MIGRACAO', 'responde 503 (a pági
 ok(conta('SELECT COUNT(*) n FROM leads', semMig) === 0, 'e não cria lead sem onde registrar o envio');
 
 console.log('\n=== 6. A página e a ficha ===');
+// 2.47.0: a página BIO não abre mais o questionário (os botões levam ao
+// Fale com a Formatar). A ROTA fica uma versão, para a /bio em cache.
 const pub = await (await publicoGet({ env: { DB: d1(bancoNovo()) } })).json();
-ok(Array.isArray(pub.questionario) && pub.questionario.length === 5 && pub.questionario.every((p) => !('rotulo' in p)),
-  '/publico/bio entrega as 5 perguntas, sem os rótulos internos');
-ok(pub.questionario[1].seAutonomo?.resposta === 'Profissional autônomo' && pub.questionario[4].exclusiva === 'Somente eu (exclusiva)',
-  'com a regra do autônomo e a opção exclusiva');
-ok(Object.keys(rotaQuestionario).join() === 'onRequestPost', 'a rota do questionário só aceita POST');
+ok(!('questionario' in pub), '/publico/bio não entrega mais as perguntas (2.47.0: Fale com a Formatar)');
+ok(Object.keys(rotaQuestionario).join() === 'onRequestPost', 'a rota antiga do questionário só aceita POST (fica uma versão)');
 
 const html = readFileSync(`${RAIZ}/public/bio.html`, 'utf8');
 const faltam = Object.entries(DESAFIOS).filter(([t, f]) => !html.includes(`texto: '${t}'`) || !html.includes(`frente: '${f}'`));
 ok(faltam.length === 0, 'os desafios do servidor são os mesmos da página', faltam.map((x) => x[0]).join(', '));
-ok(html.includes("fetch('/publico/questionario'") && html.includes('botaoConversa(BIO.botaoPrincipal')
-  && html.includes("botaoConversa('Falar com um especialista'"), 'os dois botões abrem o questionário');
-ok(/if \(editando\) return mostrarErro\('Prévia/.test(html), 'na prévia do CRM o envio fica desligado');
-ok(!/innerHTML\s*=/.test(html.slice(html.indexOf('function criarQuestionario'), html.indexOf('function montar('))),
-  'o questionário não usa innerHTML (texto sempre por textContent)');
+ok(!html.includes('criarQuestionario') && !html.includes("fetch('/publico/questionario'"), 'a janela do questionário saiu da BIO');
 const hist = readFileSync(`${RAIZ}/public/js/lead-historico.js`, 'utf8');
 ok(hist.includes("case 'questionario_bio'"), 'o relógio da ficha sabe mostrar o questionário');
 const leadsJs = readFileSync(`${RAIZ}/public/js/leads.js`, 'utf8');

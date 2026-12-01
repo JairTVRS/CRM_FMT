@@ -66,6 +66,27 @@ const LeadHistorico = (() => {
             })
           ]
         };
+      // 2.47.0: o Fale com a Formatar (lead novo, ou anexado a este pela chave).
+      case 'fale_formatar':
+        return {
+          icone: '📝',
+          titulo: d.novo ? 'Entrou pelo Fale com a Formatar' : 'Preencheu o Fale com a Formatar de novo',
+          linhas: [
+            ...(d.nota != null ? [`<strong>Nota interna</strong>: ${esc(d.nota)} (faixa ${esc(d.faixa || '—')})`] : []),
+            ...(d.duplicados || []).map((x) => `<strong>Possível duplicado</strong>: mesmo WhatsApp de ${esc(x.nome)} (lead ${esc(x.id)})`),
+            ...(d.linhas || []).map((l) => {
+              const i = String(l).indexOf(': ');
+              return i > 0 ? `<strong>${esc(l.slice(0, i))}</strong>: ${esc(l.slice(i + 2))}` : esc(l);
+            })
+          ]
+        };
+      case 'fale_numero':
+        return {
+          icone: '☎',
+          titulo: 'O cliente corrigiu o WhatsApp na tela final',
+          linhas: [`<span class="agenda-evento-de">${esc(d.de || '—')}</span> → <strong>${esc(d.para || '—')}</strong>`,
+            ...(d.aplicado ? [] : ['O telefone do lead não foi trocado: o lead já existia.'])]
+        };
       default: return { icone: '•', titulo: esc(e.evento), linhas: [] };
     }
   }

@@ -16,6 +16,8 @@
  * vai para o log.
  */
 
+import { limparDocumento } from './documento.js';
+
 /** Como cada campo do lead aparece no histórico. Fora daqui, não entra. */
 export const ROTULOS = {
   nome: 'Nome / razão social',
@@ -122,7 +124,7 @@ const DATAS = new Set(['data_cadastro', 'data_ultimo_contato', 'data_fechamento'
 const reais = (c) => (Number(c) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(NBSP, ' ');
 const dataBr = (v) => { const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(v); };
 function documentoBr(v) {
-  const d = String(v).replace(/\D/g, '');
+  const d = limparDocumento(v);   // 2.47.0: mantém as letras do CNPJ alfanumérico
   if (d.length === 14) return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
   if (d.length === 11) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
   return String(v);
@@ -189,7 +191,11 @@ export async function listarEventosLead(db, leadId) {
 
   const n = await carregarNomes(db);
   // Autores que não são usuários: a importação diária e o questionário da BIO.
-  const SISTEMA = { 'importacao-diaria@crm': 'Importação diária do ERP', 'questionario-bio@crm': 'Questionário da BIO' };
+  const SISTEMA = {
+    'importacao-diaria@crm': 'Importação diária do ERP',
+    'questionario-bio@crm': 'Questionário da BIO',
+    'fale-com-a-formatar@crm': 'Fale com a Formatar'
+  };
   const quem = (email) => n.usuarios.get(String(email || '').toLowerCase()) || SISTEMA[String(email || '').toLowerCase()] || email;
 
   const eventos = linhas.map((l) => {

@@ -197,17 +197,17 @@ const CAMPOS = [
  * duplicidade — então precisa ser um CPF ou CNPJ válido de verdade,
  * não apenas um número com a quantidade certa de dígitos.
  */
-function validarObrigatorios(lead) {
+function validarObrigatorios(lead, { semDocumentoPermitido = false } = {}) {
   if (!lead.nome) {
     return { error: 'O nome ou razão social é obrigatório.', code: 'NOME_OBRIGATORIO' };
   }
-  if (!lead.documento) {
+  if (!lead.documento && !semDocumentoPermitido) {
     return {
       error: 'Informe o CNPJ ou CPF. Ele identifica o lead e serve de contexto para a inteligência comercial.',
       code: 'DOCUMENTO_OBRIGATORIO'
     };
   }
-  if (!documentoValido(lead.documento)) {
+  if (lead.documento && !documentoValido(lead.documento)) {
     return {
       error: 'O CNPJ ou CPF informado é inválido. Confira os números.',
       code: 'DOCUMENTO_INVALIDO'
@@ -627,14 +627,17 @@ export async function onRequestPut(context) {
 
   const lead = normalizarLead(corpo);
 
-  const invalido = validarObrigatorios(lead);
-  if (invalido) return json(invalido, 400, cabecalhos);
-
   // A linha inteira (2.41.0): o histórico compara campo por campo.
   const anterior = await db
     .prepare('SELECT * FROM leads WHERE id = ? AND ativo = 1')
     .bind(id).first();
   if (!anterior) return json({ error: 'Lead não encontrado.', code: 'NAO_ENCONTRADO' }, 404, cabecalhos);
+
+  // 2.47.0: o lead que JÁ ESTÁ sem documento (veio do Fale com a Formatar
+  // de fora do Brasil, da BIO, de uma importação antiga) pode ser salvo
+  // assim. Quem tinha documento continua não podendo apagá-lo.
+  const invalido = validarObrigatorios(lead, { semDocumentoPermitido: !anterior.documento });
+  if (invalido) return json(invalido, 400, cabecalhos);
 
   const recusaResp = await conferirResponsavel(db, anterior, lead.responsavel);
   if (recusaResp) return json(recusaResp, 400, cabecalhos);

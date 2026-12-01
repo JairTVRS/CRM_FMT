@@ -2,6 +2,20 @@
   "sobre": "O que mudou em cada versão do CRM, da mais nova para a mais antiga. Aparece ao clicar no número da versão, no canto inferior esquerdo. A primeira entrada tem que ser a versão do package.json — a prova ids.mjs confere.",
   "versoes": [
     {
+      "versao": "2.47.0",
+      "data": "01/12/2026",
+      "titulo": "Fale com a Formatar",
+      "itens": [
+        "Página nova Fale com a Formatar (/fale), aberta a qualquer pessoa: é a tela única de primeiro contato e substitui o questionário da BIO. Os botões Vamos conversar e Falar com um especialista da BIO levam para ela, já com o desafio escolhido.",
+        "Com um CNPJ válido, a página consulta a Receita, mostra a razão social e traz os sócios pré-marcados (o cliente desmarca quem saiu e acrescenta quem falta). Se a consulta falhar, o cadastro segue com o nome da empresa digitado. Empresa de fora do Brasil informa país, site e faturamento em dólar.",
+        "Quem envia entra em Novo Lead, sem responsável, com o canal \"Fale com a Formatar\": Segmento, Ramo e Categoria pelo CNAE, nota interna de 0 a 100 (A Quente, B Morno, C Frio), cidade, contato com cargo, sócios e as respostas nas observações e no relógio da ficha.",
+        "Não duplica pela chave (CNPJ, CPF ou site): o envio é anexado ao lead que já existe. Telefone igual não anexa; aparece no relógio o aviso \"Possível duplicado\".",
+        "CNPJ alfanumérico aceito no sistema todo: lista, ficha, Dossiê e importação.",
+        "Correção: o lead que já estava sem documento (de fora do Brasil, da BIO ou de importação antiga) agora salva a ficha.",
+        "Correção: a consulta de CNPJ (inclusive no Dossiê) falhava em parte das vezes porque os serviços públicos recusavam a chamada; agora passa."
+      ]
+    },
+    {
       "versao": "2.46.0",
       "data": "26/11/2026",
       "titulo": "Questionário da BIO entra no funil",

@@ -17,7 +17,8 @@
  *   - Célula vazia NÃO sobrescreve o que já está preenchido.
  */
 
-import { soDigitos, documentoValido } from './_lib/documento.js';
+// 2.47.0: limparDocumento mantém as letras do CNPJ alfanumérico.
+import { limparDocumento as soDigitos, documentoValido } from './_lib/documento.js';
 import { comandosDoImportado } from './_lib/agenda.js';
 
 const MAX_LINHAS = 2000;
